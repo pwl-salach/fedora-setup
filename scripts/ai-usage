@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+
+import json
+import subprocess
+from pathlib import Path
+from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor
+
+
+def codex_usage():
+    requests = [
+        {
+            "method": "initialize",
+            "id": 0,
+            "params": {"clientInfo": {"name": "ai-usage", "version": "1.0"}},
+        },
+        {"method": "initialized"},
+        {"method": "account/rateLimits/read", "id": 1},
+    ]
+
+    process = subprocess.Popen(
+        ["codex", "app-server", "--listen", "stdio://"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+
+    try:
+        for request in requests:
+            process.stdin.write(json.dumps(request) + "\n")
+        process.stdin.flush()
+
+        for line in process.stdout:
+            response = json.loads(line)
+
+            if response.get("id") == 1:
+                limits = response["result"]["rateLimits"]
+
+                return [
+                    (
+                        "5-hour",
+                        limits["primary"]["usedPercent"],
+                        limits["primary"]["resetsAt"],
+                    ),
+                    (
+                        "Weekly",
+                        limits["secondary"]["usedPercent"],
+                        limits["secondary"]["resetsAt"],
+                    ),
+                ]
+
+        raise RuntimeError("No response from Codex")
+
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def claude_usage():
+    credentials = json.loads((Path.home() / ".claude/.credentials.json").read_text())
+
+    token = credentials["claudeAiOauth"]["accessToken"]
+
+    response = subprocess.check_output(
+        [
+            "curl",
+            "-fsS",
+            "--max-time",
+            "10",
+            "https://api.anthropic.com/api/oauth/usage",
+            "-H",
+            f"Authorization: Bearer {token}",
+            "-H",
+            "anthropic-beta: oauth-2025-04-20",
+        ],
+        text=True,
+    )
+
+    data = json.loads(response)
+
+    return [
+        (
+            label,
+            (
+                data[key]["utilization_precise"]
+                if data[key].get("utilization_precise") is not None
+                else data[key].get("utilization") or 0
+            ),
+            data[key]["resets_at"],
+        )
+        for label, key in [("5-hour", "five_hour"), ("Weekly", "seven_day")]
+        if data.get(key)
+    ]
+
+
+def format_reset(value):
+    if value is None:
+        return "Not scheduled"
+
+    if isinstance(value, (int, float)):
+        dt = datetime.fromtimestamp(value)
+    else:
+        dt = datetime.fromisoformat(value).astimezone()
+
+    return dt.strftime("%d %b, %H:%M")
+
+
+def display(name, limits):
+    print(f"\n\033[1m{name}\033[0m")
+
+    for label, used, reset in limits:
+        remaining = max(0, 100 - used)
+        filled = round(used / 5)
+        filled = max(0, min(20, filled))
+
+        color = "\033[31m" if used >= 95 else "\033[33m" if used >= 80 else "\033[32m"
+
+        bar = "█" * filled + "░" * (20 - filled)
+
+        print(
+            f"  {label:<8} "
+            f"{color}{bar}\033[0m  "
+            f"{remaining:5.1f}% left  "
+            f"↻ {format_reset(reset)}"
+        )
+
+
+def main():
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        tasks = {
+            "Codex": pool.submit(codex_usage),
+            "Claude Code": pool.submit(claude_usage),
+        }
+
+        for name, task in tasks.items():
+            try:
+                display(name, task.result())
+            except Exception as error:
+                print(f"\n{name}: {error}")
+
+    print()
+
+
+if __name__ == "__main__":
+    main()
