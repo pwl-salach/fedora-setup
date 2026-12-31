@@ -1,7 +1,50 @@
-MAIN_WORKDIR=$(pwd)
+#!/usr/bin/env bash
 
-mkdir -p $MAIN_WORKDIR/external
-cd $MAIN_WORKDIR/external
+if (( $# > 1 )) || [[ $# == 1 && $1 != --gruvbox ]]; then
+    echo "Usage: $0 [--gruvbox]" >&2
+    exit 2
+fi
+
+set -e
+sudo dnf install -y gnome-shell-extension-appindicator
+
+if [[ ${1:-} != --gruvbox ]]; then
+    # Override only full-color folders and inherit all other icons from Adwaita.
+    icons="${XDG_DATA_HOME:-$HOME/.local/share}/icons/Adwaita-Orange-Folders"
+    places="$icons/scalable/places"
+    mkdir -p "$places"
+    cat > "$icons/index.theme" <<'EOF'
+[Icon Theme]
+Name=Adwaita Orange Folders
+Inherits=Adwaita
+Directories=scalable/places
+
+[scalable/places]
+Context=Places
+Size=128
+MinSize=8
+MaxSize=512
+Type=Scalable
+EOF
+    for icon in /usr/share/icons/Adwaita/scalable/places/{folder*,user-desktop}.svg; do
+        sed -e 's/#438de6/#c65c00/g' -e 's/#62a0ea/#ed850e/g' \
+            -e 's/#a4caee/#ffbb68/g' -e 's/#afd4ff/#ffca86/g' \
+            -e 's/#c0d5ea/#ffdbab/g' "$icon" > "$places/${icon##*/}"
+    done
+    cp "$places/folder.svg" "$places/inode-directory.svg"
+    # Refresh running GTK apps when new icons are added to the active theme.
+    if [[ $(gsettings get org.gnome.desktop.interface icon-theme) == "'Adwaita-Orange-Folders'" ]]; then
+        gsettings set org.gnome.desktop.interface icon-theme Adwaita
+        sleep 0.3
+    fi
+    gsettings set org.gnome.desktop.interface icon-theme Adwaita-Orange-Folders
+    gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com
+    exit 0
+fi
+
+workdir=$(mktemp -d)
+trap 'rm -rf "$workdir"' EXIT
+cd "$workdir"
 
 # install dependencies
 sudo dnf install -y gnome-tweaks gnome-themes-extra sassc gtk-murrine-engine gnome-shell-extension-user-theme
@@ -12,15 +55,16 @@ cd Gruvbox-GTK-Theme/themes/
 ./install.sh --theme orange --color dark --libadwaita --tweaks medium float outline
 
 # icon theme
+cd "$workdir"
 git clone https://github.com/SylEleuth/gruvbox-plus-icon-pack.git
 cd gruvbox-plus-icon-pack
+mkdir -p ~/.local/share/icons
 cp -r Gruvbox-Plus-Dark ~/.local/share/icons
 cd scripts
 chmod +x folders-color-chooser
 ./folders-color-chooser --color=pumpkin
 
-cd $MAIN_WORKDIR
-rm -rf $MAIN_WORKDIR/external
+gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com
 
 gnome-extensions enable user-theme@gnome-shell-extensions.gcampax.github.com
 # apply settings
