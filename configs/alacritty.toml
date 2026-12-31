@@ -16,7 +16,7 @@ style = "Regular"
 
 [terminal]
 shell.program = "/bin/bash"
-shell.args = ["-c", "${SETUP_REPO_PATH}/tmux-start.sh"]
+# shell.args = ["-c", "${SETUP_REPO_PATH}/tmux-start.sh"]
 
 [window]
 startup_mode = "Maximized"
