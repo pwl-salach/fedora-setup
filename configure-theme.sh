@@ -6,6 +6,7 @@ if (( $# > 1 )) || [[ $# == 1 && $1 != --gruvbox ]]; then
 fi
 
 set -e
+source "$(dirname -- "${BASH_SOURCE[0]}")/scripts/setup-workdir.sh"
 sudo dnf install -y gnome-shell-extension-appindicator
 
 if [[ ${1:-} != --gruvbox ]]; then
@@ -15,7 +16,8 @@ if [[ ${1:-} != --gruvbox ]]; then
     icons="${XDG_DATA_HOME:-$HOME/.local/share}/icons/Adwaita-Orange-Folders"
     places="$icons/scalable/places"
     mkdir -p "$places"
-    cat > "$icons/index.theme" <<'EOF'
+    setup_workdir "$icons"
+    cat > "$workdir/index.theme" <<'EOF'
 [Icon Theme]
 Name=Adwaita Orange Folders
 Inherits=Adwaita
@@ -31,9 +33,11 @@ EOF
     for icon in /usr/share/icons/Adwaita/scalable/places/{folder*,user-desktop}.svg; do
         sed -e 's/#438de6/#c65c00/g' -e 's/#62a0ea/#ed850e/g' \
             -e 's/#a4caee/#ffbb68/g' -e 's/#afd4ff/#ffca86/g' \
-            -e 's/#c0d5ea/#ffdbab/g' "$icon" > "$places/${icon##*/}"
+            -e 's/#c0d5ea/#ffdbab/g' "$icon" > "$workdir/${icon##*/}"
     done
-    cp "$places/folder.svg" "$places/inode-directory.svg"
+    cp "$workdir/folder.svg" "$workdir/inode-directory.svg"
+    mv -f -- "$workdir"/*.svg "$places/"
+    mv -fT -- "$workdir/index.theme" "$icons/index.theme"
     # Refresh running GTK apps when new icons are added to the active theme.
     if [[ $(gsettings get org.gnome.desktop.interface icon-theme) == "'Adwaita-Orange-Folders'" ]]; then
         gsettings set org.gnome.desktop.interface icon-theme Adwaita
@@ -44,8 +48,8 @@ EOF
     exit 0
 fi
 
-workdir=$(mktemp -d)
-trap 'rm -rf "$workdir"' EXIT
+setup_workdir
+export TMPDIR="$workdir"
 cd "$workdir"
 
 # install dependencies

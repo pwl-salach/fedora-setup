@@ -1,3 +1,14 @@
+#!/usr/bin/env bash
+
+source "$(dirname -- "${BASH_SOURCE[0]}")/scripts/setup-workdir.sh" || exit 1
+
+run_installer() {
+  local shell=$1
+  shift
+  curl -fsSL -o "$workdir/installer" "$@" || return 1
+  TMPDIR="$workdir" "$shell" < "$workdir/installer"
+}
+
 install_if_needed() {
   pck=$1
   exec_pck=$2
@@ -26,13 +37,19 @@ install_nerd_font() {
     echo $regular_name already installed
     return
   fi
-  wget -O /tmp/$font_name.zip "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/${font_name}.zip"
-  unzip -o "/tmp/$font_name.zip" "$regular_name" -d "$target_dir"
+  setup_workdir "$target_dir" || return 1
+  wget -O "$workdir/font.zip" "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/${font_name}.zip" || return 1
+  unzip -o "$workdir/font.zip" "$regular_name" -d "$workdir" || return 1
+  # The staging directory is on the same filesystem as the final font.
+  mv -fT -- "$workdir/$regular_name" "$target_dir/$regular_name" || return 1
+  rm -rf -- "$workdir" || return 1
+  trap - EXIT HUP INT TERM
 }
 
 mkdir -p ~/.local/bin/
 mkdir -p ~/.local/share/fonts/
-install_nerd_font JetBrainsMono
+install_nerd_font JetBrainsMono || exit 1
+setup_workdir || exit 1
 
 install_if_needed alacritty
 mkdir -p ~/.config/alacritty/
@@ -91,7 +108,7 @@ if [ $? -ne 0 ]; then
 fi
 
 if ! command -v pyenv &>/dev/null && [[ ! -x "$HOME/.pyenv/bin/pyenv" ]]; then
-  curl -fsSL https://pyenv.run | bash
+  run_installer bash https://pyenv.run || exit 1
 fi
 
 if command -v pyenv &>/dev/null || [[ -x "$HOME/.pyenv/bin/pyenv" ]]; then
@@ -116,11 +133,11 @@ EOF
 fi
 
 if ! which codex &>/dev/null; then
-  curl -fsSL https://chatgpt.com/codex/install.sh | sh
+  run_installer sh https://chatgpt.com/codex/install.sh || exit 1
 fi
 if ! which claude &>/dev/null; then
-  curl -fsSL https://claude.ai/install.sh | bash
+  run_installer bash https://claude.ai/install.sh || exit 1
 fi
 if ! rustc --version &>/dev/null; then
-  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+  run_installer sh --proto '=https' --tlsv1.2 https://sh.rustup.rs || exit 1
 fi
