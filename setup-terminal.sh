@@ -51,6 +51,15 @@ mkdir -p ~/.local/share/fonts/
 install_nerd_font JetBrainsMono || exit 1
 setup_workdir || exit 1
 
+if ! rustc --version &>/dev/null; then
+  run_installer sh --proto '=https' --tlsv1.2 https://sh.rustup.rs || exit 1
+fi
+
+export PATH="$PATH:${CARGO_HOME:-$HOME/.cargo}/bin"
+if ! command -v zellij &>/dev/null; then
+  cargo install --locked zellij || exit 1
+fi
+
 install_if_needed alacritty
 mkdir -p ~/.config/alacritty/
 ln -sf $PWD/configs/alacritty.toml ~/.config/alacritty/alacritty.toml
@@ -137,7 +146,4 @@ if ! which codex &>/dev/null; then
 fi
 if ! which claude &>/dev/null; then
   run_installer bash https://claude.ai/install.sh || exit 1
-fi
-if ! rustc --version &>/dev/null; then
-  run_installer sh --proto '=https' --tlsv1.2 https://sh.rustup.rs || exit 1
 fi
