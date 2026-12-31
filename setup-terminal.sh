@@ -18,7 +18,21 @@ install_if_needed() {
   fi
 }
 
+install_nerd_font() {
+  font_name=$1
+  target_dir="$HOME/.local/share/fonts"
+  regular_name="${font_name}NerdFont-Regular.ttf"
+  if [ -f "$target_dir/$regular_name" ]; then
+    echo $regular_name already installed
+    return
+  fi
+  wget -O /tmp/$font_name.zip "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/${font_name}.zip"
+  unzip -o "/tmp/$font_name.zip" "$regular_name" -d "$target_dir"
+}
+
 mkdir -p ~/.local/bin/
+mkdir -p ~/.local/share/fonts/
+install_nerd_font JetBrainsMono
 
 install_if_needed alacritty
 mkdir -p ~/.config/alacritty/
@@ -27,23 +41,23 @@ ln -sf $PWD/configs/alacritty.toml ~/.config/alacritty/alacritty.toml
 # ln -sf $PWD/configs/.wezterm.lua ~/.wezterm.lua
 
 configure_tmux_for_alacritty() {
-	VAR_LINE="export SETUP_REPO_PATH=\"$PWD\""
-	if [ -f "$HOME/.bash_profile" ]; then
-	  profile_file="$HOME/.bash_profile"
-	elif [ -f "$HOME/zprofile" ]; then
-	  profile_file="$HOME/.zprofile"
-	else
-	  profile_file="$HOME/.profile"
-	fi
+  VAR_LINE="export SETUP_REPO_PATH=\"$PWD\""
+  if [ -f "$HOME/.bash_profile" ]; then
+    profile_file="$HOME/.bash_profile"
+  elif [ -f "$HOME/zprofile" ]; then
+    profile_file="$HOME/.zprofile"
+  else
+    profile_file="$HOME/.profile"
+  fi
 
-	echo "Using profile file: $profile_file"
-	if ! grep -Fxq "$VAR_LINE" "$profile_file"; then
-	  echo "$VAR_LINE" >>"$profile_file"
-	  echo "Added SETUP_REPO_PATH to $profile_file"
-	else
-	  echo "SETUP_REPO_PATH already set in $profile_file"
-	fi
-	ln -sf $PWD/configs/.tmux.conf ~/.tmux.conf
+  echo "Using profile file: $profile_file"
+  if ! grep -Fxq "$VAR_LINE" "$profile_file"; then
+    echo "$VAR_LINE" >>"$profile_file"
+    echo "Added SETUP_REPO_PATH to $profile_file"
+  else
+    echo "SETUP_REPO_PATH already set in $profile_file"
+  fi
+  ln -sf $PWD/configs/.tmux.conf ~/.tmux.conf
 }
 # configure_tmux_for_alacritty
 
@@ -58,7 +72,9 @@ ln -sf $PWD/configs/mc.ext.ini ~/.config/mc/mc.ext.ini
 sed -i '/^\[Midnight-Commander\]/,/^\[/{s/^\s*skin\s*=.*/skin=modarin-orange/;}' ~/.config/mc/ini
 
 install_if_needed ImageMagick identify
-install_if_needed img2sixel
+install_if_needed libsixel-utils img2sixel
+install_if_needed fd-find fd
+install_if_needed golang go
 
 # nvim
 install_if_needed neovim nvim
@@ -74,13 +90,37 @@ if [ $? -ne 0 ]; then
   fi
 fi
 
+if ! command -v pyenv &>/dev/null && [[ ! -x "$HOME/.pyenv/bin/pyenv" ]]; then
+  curl -fsSL https://pyenv.run | bash
+fi
 
-if ! which codex &> /dev/null; then
-	curl -fsSL https://chatgpt.com/codex/install.sh | sh
+if command -v pyenv &>/dev/null || [[ -x "$HOME/.pyenv/bin/pyenv" ]]; then
+  profile_file="$HOME/.profile"
+  if [[ -f "$HOME/.bash_profile" ]]; then
+    profile_file="$HOME/.bash_profile"
+  fi
+
+  for file in "$profile_file" "$HOME/.bashrc"; do
+    if ! grep -Fxq 'eval "$(pyenv init - bash)"' "$file" 2>/dev/null; then
+      cat >>"$file" <<'EOF'
+
+export PYENV_ROOT="$HOME/.pyenv"
+[[ -d $PYENV_ROOT/bin ]] && export PATH="$PYENV_ROOT/bin:$PATH"
+eval "$(pyenv init - bash)"
+EOF
+    fi
+  done
+  if ! grep -Fxq 'eval "$(pyenv virtualenv-init -)"' "$HOME/.bashrc"; then
+    echo 'eval "$(pyenv virtualenv-init -)"' >>"$HOME/.bashrc"
+  fi
 fi
-if ! which claude &> /dev/null; then
-	curl -fsSL https://claude.ai/install.sh | bash
+
+if ! which codex &>/dev/null; then
+  curl -fsSL https://chatgpt.com/codex/install.sh | sh
 fi
-if ! rustc --version &> /dev/null; then
-	curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+if ! which claude &>/dev/null; then
+  curl -fsSL https://claude.ai/install.sh | bash
+fi
+if ! rustc --version &>/dev/null; then
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 fi

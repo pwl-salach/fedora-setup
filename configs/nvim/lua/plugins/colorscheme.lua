@@ -1,5 +1,5 @@
 return {
-  { "ellisonleao/gruvbox.nvim" },
+  { "ellisonleao/gruvbox.nvim", opts = { contrast = "hard" } },
   {
     "LazyVim/LazyVim",
     opts = {
