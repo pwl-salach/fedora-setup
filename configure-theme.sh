@@ -9,6 +9,8 @@ set -e
 sudo dnf install -y gnome-shell-extension-appindicator
 
 if [[ ${1:-} != --gruvbox ]]; then
+    gsettings set org.gnome.desktop.interface accent-color orange
+
     # Override only full-color folders and inherit all other icons from Adwaita.
     icons="${XDG_DATA_HOME:-$HOME/.local/share}/icons/Adwaita-Orange-Folders"
     places="$icons/scalable/places"
