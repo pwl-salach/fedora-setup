@@ -20,6 +20,8 @@ shell.args = ["-c", 'export PATH="$PATH:${CARGO_HOME:-$HOME/.cargo}/bin" && exec
 
 [window]
 startup_mode = "Maximized"
+decorations = "None"
+dynamic_padding = true
 
 [keyboard]
 bindings = [
